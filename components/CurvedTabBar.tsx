@@ -20,7 +20,7 @@ const springConfig = {
   mass: 0.9,
 };
 
-export default function CurvedTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export default function CurvedTabBar({ state, descriptors, navigation }: any) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
@@ -102,7 +102,7 @@ export default function CurvedTabBar({ state, descriptors, navigation }: BottomT
       </Animated.View>
 
       <View style={styles.buttonsRow}>
-        {state.routes.map((route, index) => {
+        {state.routes.map((route: any, index: number) => {
           const isFocused = state.index === index;
           let iconName: keyof typeof Ionicons.glyphMap = 'home-outline';
           if (route.name === 'explore') iconName = 'search-outline';

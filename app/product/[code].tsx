@@ -1,5 +1,7 @@
 import NutritionalTable from '@/components/NutritionalTable';
 import ProductBarcode from '@/components/ProductBarcode';
+import NutriScoreVisualizer from '@/components/NutriScoreVisualizer';
+import EcoScoreVisualizer from '@/components/EcoScoreVisualizer';
 import { ThemedText } from '@/components/themed-text';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useFavorites } from '@/hooks/useFavorites';
@@ -149,6 +151,14 @@ export default function ProductDetailScreen() {
                 </Pressable>
               </View>
 
+              {/* ── SCORES ROW ── */}
+              {(product.nutriscore_grade || product.ecoscore_grade) ? (
+                <View style={styles.scoresRow}>
+                  <NutriScoreVisualizer score={product.nutriscore_grade} />
+                  <EcoScoreVisualizer score={product.ecoscore_grade} />
+                </View>
+              ) : null}
+
               {/* ── QUICK MACROS ── */}
               {product.nutriments && (
                 <View style={[styles.macrosRow, isDark && styles.darkMacrosRow]}>
@@ -177,17 +187,24 @@ export default function ProductDetailScreen() {
               )}
 
               {/* ── INGREDIENTS ── */}
-              {product.ingredients_text && (
-                <View style={styles.section}>
-                  <View style={styles.sectionHeader}>
-                    <Ionicons name="leaf" size={18} color="#007A4B" style={{ marginRight: 6 }} />
-                    <ThemedText style={styles.sectionTitle}>Ingredientes</ThemedText>
-                  </View>
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Ionicons name="leaf" size={18} color="#007A4B" style={{ marginRight: 6 }} />
+                  <ThemedText style={styles.sectionTitle}>Ingredientes</ThemedText>
+                </View>
+                {product.ingredients_text ? (
                   <ThemedText style={styles.ingredientsText} lightColor="#444" darkColor="#CCC">
                     {product.ingredients_text}
                   </ThemedText>
-                </View>
-              )}
+                ) : (
+                  <View style={[styles.warningBox, isDark && styles.darkWarningBox]}>
+                    <Ionicons name="alert-circle-outline" size={20} color="#FFA000" style={{ marginRight: 8 }} />
+                    <ThemedText style={styles.warningText} lightColor="#FFA000" darkColor="#FFB300">
+                      Sin información
+                    </ThemedText>
+                  </View>
+                )}
+              </View>
 
               {/* ── ALLERGENS ── */}
               {product.allergens_tags && product.allergens_tags.length > 0 && (
@@ -200,11 +217,24 @@ export default function ProductDetailScreen() {
               )}
 
               {/* ── NUTRITIONAL TABLE COMPONENT ── */}
-              {product.nutriments && (
+              {product.nutriments && Object.keys(product.nutriments).length > 0 ? (
                 <NutritionalTable
                   nutriments={product.nutriments}
                   servingSize={product.serving_size}
                 />
+              ) : (
+                <View style={styles.section}>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="bar-chart" size={18} color="#007A4B" style={{ marginRight: 6 }} />
+                    <ThemedText style={styles.sectionTitle}>Valores nutricionales</ThemedText>
+                  </View>
+                  <View style={[styles.warningBox, isDark && styles.darkWarningBox]}>
+                    <Ionicons name="alert-circle-outline" size={20} color="#FFA000" style={{ marginRight: 8 }} />
+                    <ThemedText style={styles.warningText} lightColor="#FFA000" darkColor="#FFB300">
+                      Sin información
+                    </ThemedText>
+                  </View>
+                </View>
               )}
 
               {/* ── BARCODE COMPONENT ── */}
@@ -340,4 +370,27 @@ const styles = StyleSheet.create({
     borderTopColor: '#EBEBEB',
   },
   sourceNoteText: { fontSize: 11 },
+  scoresRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 24,
+  },
+  warningBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF8E1',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#FFE082',
+    marginTop: 4,
+  },
+  darkWarningBox: {
+    backgroundColor: '#2C2000',
+    borderColor: '#5D4000',
+  },
+  warningText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });

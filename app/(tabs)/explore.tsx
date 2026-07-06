@@ -1,3 +1,4 @@
+import BarcodeScannerModal from '@/components/BarcodeScannerModal';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -27,6 +28,13 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Pagination & Scanner states
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [scannerVisible, setScannerVisible] = useState(false);
+
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedQuery(query);
@@ -37,14 +45,27 @@ export default function SearchScreen() {
     };
   }, [query]);
 
+  // Reset pagination state when query changes
   useEffect(() => {
+    setPage(1);
+    setHasMore(true);
+    setTotalCount(null);
+  }, [debouncedQuery]);
+
+  useEffect(() => {
+    let active = true;
     const searchProducts = async () => {
       if (!debouncedQuery.trim()) {
         setProducts([]);
+        setTotalCount(null);
         return;
       }
 
-      setLoading(true);
+      if (page === 1) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
       setError(null);
 
       const maxRetries = 2;
@@ -55,7 +76,7 @@ export default function SearchScreen() {
         try {
           const url = `https://ar.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
             debouncedQuery
-          )}&search_simple=1&action=process&json=1&page_size=20&fields=code,product_name,brands,image_front_url,image_url&lc=es`;
+          )}&search_simple=1&action=process&json=1&page=${page}&page_size=10&fields=code,product_name,brands,image_front_url,image_url&lc=es`;
 
           const controller = new AbortController();
           const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -71,7 +92,14 @@ export default function SearchScreen() {
 
           if (!res.ok) throw new Error('Error al conectar con el servidor');
           const data = await res.json();
-          setProducts(data.products || []);
+          if (!active) return;
+
+          const newProducts = data.products || [];
+          setProducts(prev => (page === 1 ? newProducts : [...prev, ...newProducts]));
+          setHasMore(newProducts.length === 10);
+          if (page === 1) {
+            setTotalCount(data.count || 0);
+          }
           success = true;
         } catch (err: any) {
           attempt++;
@@ -86,33 +114,70 @@ export default function SearchScreen() {
           }
         }
       }
-      setLoading(false);
+      
+      if (active) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     };
 
     searchProducts();
-  }, [debouncedQuery]);
+
+    return () => {
+      active = false;
+    };
+  }, [debouncedQuery, page]);
+
+  const loadMore = () => {
+    if (!loading && !loadingMore && hasMore && debouncedQuery.trim()) {
+      setPage(prev => prev + 1);
+    }
+  };
+
+  const renderFooter = () => {
+    if (!loadingMore) return null;
+    return (
+      <View style={styles.footerLoader}>
+        <ActivityIndicator size="small" color="#2E7D32" />
+      </View>
+    );
+  };
 
   return (
     <ThemedView style={[styles.container, isDark && styles.darkContainer]}>
       <View style={styles.header}>
         <ThemedText style={styles.title}>Buscar</ThemedText>
 
-        <View style={[styles.searchBar, isDark && styles.darkSearchBar]}>
-          <Ionicons name="search" size={20} color="#687076" style={styles.searchIcon} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="¿Cuál producto deseas?"
-            placeholderTextColor="#888"
-            style={[styles.input, isDark && styles.darkInput]}
-            autoCapitalize="none"
-          />
-          {query.length > 0 && (
-            <Pressable onPress={() => setQuery('')}>
-              <Ionicons name="close-circle" size={18} color="#888" />
-            </Pressable>
-          )}
+        <View style={styles.searchRow}>
+          <View style={[styles.searchBar, isDark && styles.darkSearchBar, { flex: 1 }]}>
+            <Ionicons name="search" size={20} color="#687076" style={styles.searchIcon} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="¿Cuál producto deseas?"
+              placeholderTextColor="#888"
+              style={[styles.input, isDark && styles.darkInput]}
+              autoCapitalize="none"
+            />
+            {query.length > 0 && (
+              <Pressable onPress={() => setQuery('')}>
+                <Ionicons name="close-circle" size={18} color="#888" />
+              </Pressable>
+            )}
+          </View>
+          <Pressable
+            style={[styles.barcodeButton, isDark && styles.darkBarcodeButton]}
+            onPress={() => setScannerVisible(true)}
+          >
+            <Ionicons name="barcode-outline" size={24} color={isDark ? '#ECEDEE' : '#11181C'} />
+          </Pressable>
         </View>
+
+        {totalCount !== null && totalCount > 0 && (
+          <ThemedText style={styles.resultsCount} lightColor="#687076" darkColor="#98A2B3">
+            {`${totalCount.toLocaleString()} productos encontrados`}
+          </ThemedText>
+        )}
       </View>
 
       {loading ? (
@@ -133,6 +198,9 @@ export default function SearchScreen() {
           keyExtractor={(item) => item.code}
           extraData={tick}
           contentContainerStyle={styles.listContent}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={renderFooter}
           renderItem={({ item }) => (
             <Pressable
               style={[styles.card, isDark && styles.darkCard]}
@@ -189,6 +257,14 @@ export default function SearchScreen() {
           <ThemedText style={styles.emptyText} lightColor="#687076" darkColor="#98A2B3">Ingrese un producto</ThemedText>
         </View>
       )}
+
+      <BarcodeScannerModal
+        visible={scannerVisible}
+        onClose={() => setScannerVisible(false)}
+        onProductScanned={(code) => {
+          router.push(`/product/${code}`);
+        }}
+      />
     </ThemedView>
   );
 }
@@ -210,6 +286,11 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: 'bold',
     marginBottom: 16,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   searchBar: {
     flexDirection: 'row',
@@ -241,6 +322,32 @@ const styles = StyleSheet.create({
   darkInput: {
     color: '#ECEDEE',
   },
+  barcodeButton: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    width: 52,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+    borderWidth: 1,
+    borderColor: '#E6E6E6',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  darkBarcodeButton: {
+    backgroundColor: '#1E1E1E',
+    borderColor: '#333333',
+  },
+  resultsCount: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 12,
+    marginLeft: 4,
+  },
   loaderContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -250,6 +357,11 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 15,
     fontSize: 15,
+  },
+  footerLoader: {
+    paddingVertical: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   errorContainer: {
     flex: 1,
@@ -319,20 +431,6 @@ const styles = StyleSheet.create({
   brandName: {
     fontSize: 13,
     marginBottom: 6,
-  },
-  tagRow: {
-    flexDirection: 'row',
-  },
-  sourceTag: {
-    backgroundColor: '#E8F5E9',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  sourceText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#2E7D32',
   },
   emptyContainer: {
     flex: 1,
